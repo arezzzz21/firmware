@@ -1,6 +1,5 @@
 #include "core/powerSave.h"
 #include <interface.h>
-
 #include "hal/bright/bright.h"
 #include "hal/device.h"
 #include "hal/inputs/touch.h"
