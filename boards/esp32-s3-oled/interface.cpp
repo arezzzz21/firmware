@@ -1,60 +1,94 @@
 #include "core/powerSave.h"
 #include <interface.h>
+
 #include "hal/bright/bright.h"
 #include "hal/device.h"
-#include "hal/inputs/buttons.h"
+#include "hal/inputs/touch.h"
 
-// ==================== 6 TOMBOL ====================
-// Urutan DeviceButtons untuk HAS_6_BUTTONS:
-// btn1 = Prev, btn2 = Next, btn3 = Up, btn4 = Down, btn5 = Sel, btn6 = Esc
-// Sesuaikan dengan wiring-mu:
-// UP=15, DOWN=16, LEFT=38, RIGHT=39, OK=40, BACK=41
-static DeviceButtons buttonsCfg() {
-    DeviceButtons cfg;
-    cfg.btn1 = 38; // Prev  (LEFT)
-    cfg.btn2 = 39; // Next  (RIGHT)
-    cfg.btn3 = 15; // Up    (UP)
-    cfg.btn4 = 16; // Down  (DOWN)
-    cfg.btn5 = 40; // Sel   (OK)
-    cfg.btn6 = 41; // Esc   (BACK)
-    cfg.pullup = true;
-    cfg.activeHigh = false;
+// ==========================================
+// ESP32-S3 N16R8
+// ST7789 240x320 + XPT2046
+// ==========================================
+
+// TOUCH CONFIGURATION
+static DeviceTouch touchCfg() {
+    DeviceTouch cfg;
+
+    cfg.SwapXY[0] = false;
+    cfg.MirrorX[0] = true;
+    cfg.MirrorY[0] = true;
+
     return cfg;
 }
 
+// INITIAL GPIO SETUP
 void _setup_gpio() {
-    // I2C untuk OLED 0.91" + MPU6050 (SDA=8, SCL=18)
-    bruceConfigPins.i2c_bus = {(gpio_num_t)8, (gpio_num_t)18};
-    bruceConfigPins.sys_i2c = {(gpio_num_t)8, (gpio_num_t)18};
 
-    // INMP441 (I2S Mikrofon Philips): {clk(BCLK), data(SD), ws(LRCLK), tipe}
-    // Wiring: BCLK=5, SD=7, WS=6
-    bruceConfigPins.mic_bus = {(gpio_num_t)5, (gpio_num_t)7, (gpio_num_t)6, MIC_TYPE_I2S_PHILIPS};
+    // XPT2046 CS
+    pinMode(3, OUTPUT);
+    digitalWrite(3, HIGH);
 
-    // Buzzer pasif di GPIO 47
-    bruceConfigPins.buzzer = 47;
+    // SD Card SPI
+    // SCK  = GPIO12
+    // MISO = GPIO13
+    // MOSI = GPIO11
+    // CS   = GPIO4
 
-    // Jika memakai MAX98357A (bukan buzzer), uncomment dan sesuaikan pin:
-    // bruceConfigPins.speaker_bus = {(gpio_num_t)BCLK, (gpio_num_t)WS, (gpio_num_t)DOUT, GPIO_NUM_NC};
-
-    // Inisialisasi 6 tombol
-    hal_buttons_init(buttonsCfg(), 6);
-
-    bruceConfig.startupApp = "webUI";
+    bruceConfigPins.SDCARD_bus = {
+        (gpio_num_t)12,
+        (gpio_num_t)13,
+        (gpio_num_t)11,
+        (gpio_num_t)4
+    };
 }
 
-void _pre_storage_gpio() {}
+// BEFORE STORAGE
+void _pre_storage_gpio() {
+}
 
-void _post_setup_gpio() {}
+// AFTER DISPLAY AND STORAGE SETUP
+void _post_setup_gpio() {
 
-void _late_setup_gpio() {}
+    if (!hal_touch_init(touchCfg(), 0, true)) {
+        Serial.println("XPT2046 touch initialization failed");
+    } else {
+        Serial.println("XPT2046 touch initialized");
+    }
 
-void _setBrightness(uint8_t brightval) {}
+    // TFT Backlight
+    hal_bright_attach(TFT_BL);
+    hal_bright_set(TFT_BL, 100);
+}
 
+// LATE SETUP
+void _late_setup_gpio() {
+}
+
+// BRIGHTNESS
+void _setBrightness(uint8_t brightval) {
+    hal_bright_set(TFT_BL, brightval);
+}
+
+// INPUT HANDLER
 void InputHandler(void) {
-    hal_buttons_poll_6(buttonsCfg());
+
+    static unsigned long lastTouchRead = 0;
+
+    if (millis() - lastTouchRead >= 200 || LongPress) {
+
+        BruceTouchPoint t;
+
+        if (hal_touch_read(touchCfg(), t)) {
+            hal_touch_apply(t);
+        }
+
+        lastTouchRead = millis();
+    }
 }
 
-void powerOff() {}
+// POWER MANAGEMENT
+void powerOff() {
+}
 
-void checkReboot() {}
+void checkReboot() {
+}
